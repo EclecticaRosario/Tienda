@@ -60,6 +60,10 @@ footer a{color:var(--ink);font-weight:600}
 .det{list-style:none;padding:0;margin:8px 0}
 .det li{margin:3px 0}
 .lbl{font-weight:600;font-size:14px;margin:12px 0 6px;display:block}
+.tal{display:flex;gap:8px;flex-wrap:wrap}
+.tal button{min-width:52px;min-height:44px;padding:0 14px;border-radius:12px;border:1.5px solid var(--line);background:#fff;font-weight:600}
+.tal button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tal.falta button{border-color:var(--bad)}
 .qty{display:inline-flex;align-items:center;border:1.5px solid var(--line);border-radius:99px;background:var(--bg)}
 .qty button{width:44px;height:44px;font-size:20px}
 .qty span{min-width:28px;text-align:center;font-weight:800}
@@ -117,6 +121,7 @@ footer a{color:var(--ink);font-weight:600}
   <h2 id="pNom"></h2>
   <div class="big" id="pPre"></div>
   <ul class="det" id="pDet"></ul>
+  <div id="talBox" hidden><span class="lbl">Elegí tu talle</span><div class="tal" id="pTal" role="group" aria-label="Talle"></div></div>
   <span class="lbl">Cantidad</span>
   <div class="qty"><button id="qMenos" aria-label="Menos">−</button><span id="qN">1</span><button id="qMas" aria-label="Más">+</button></div>
   <p class="hint" id="pStock"></p>
@@ -169,7 +174,9 @@ const money = (n) => '$' + Math.round(Number(n) || 0).toLocaleString('es-AR');
 const foto = (id, w) => /^(https?:|data:)/.test(id) ? id : 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(id) + '&sz=w' + w;
 const DEMO = !/^https:\/\/script\.google(usercontent)?\.com\//.test(API);
 
-let PR = [], WA = WA_DEFAULT, cat = '', cur = null, qn = 1, entrega = 'Envío';
+let PR = [], WA = WA_DEFAULT, cat = '', cur = null, qn = 1, entrega = 'Envío', tal = '';
+const tallesDe = (p) => Array.isArray(p.talles) ? p.talles : String(p.talle || '').split(/\s*[,;]\s*/).map((x) => x.trim()).filter(Boolean);
+const txtTalles = (p) => { const t = tallesDe(p); return t.length ? (t.length > 1 ? 'Talles ' : 'Talle ') + t.join(', ') : ''; };
 let BAG = [];
 try { BAG = JSON.parse(localStorage.getItem('bolsa') || '[]'); } catch (e) {}
 const saveBag = () => { try { localStorage.setItem('bolsa', JSON.stringify(BAG)); } catch (e) {} };
@@ -194,7 +201,7 @@ async function cargar() {
     return;
   }
   // limpiar de la bolsa lo que ya no está
-  BAG = BAG.filter((b) => PR.some((p) => p.id === b.id)).map((b) => { const p = PR.find((x) => x.id === b.id); return { id: b.id, n: Math.min(b.n, MAX) }; });
+  BAG = BAG.filter((b) => { const p = PR.find((x) => x.id === b.id); if (!p) return false; const ts = tallesDe(p); return ts.length < 2 || ts.includes(b.t); }).map((b) => ({ id: b.id, t: b.t || '', n: Math.min(b.n, MAX) }));
   saveBag();
   pintarCats(); pintar(); pintarBolsa();
   const id = new URLSearchParams(location.search).get('p');
@@ -208,7 +215,7 @@ function pintar() {
   const q = $('#q').value.trim().toLowerCase();
   const l = PR.filter((p) => (!cat || p.categoria === cat) && (!q || [p.nombre, p.categoria, p.talle, p.color, p.detalle].join(' ').toLowerCase().includes(q)));
   $('#grid').innerHTML = l.length ? l.map((p) => {
-    const meta = [p.talle && 'Talle ' + p.talle, p.color].filter(Boolean).join(' · ');
+    const meta = [txtTalles(p), p.color].filter(Boolean).join(' · ');
     const f = (p.fotos || [])[0];
     return '<button class="card" data-p="' + esc(p.id) + '"><div class="ph">' +
       (f ? '<img loading="lazy" alt="" src="' + esc(foto(f, 600)) + '">' : '') +
@@ -229,15 +236,20 @@ function abrir(id) {
   $('#pNom').textContent = cur.nombre;
   $('#pPre').textContent = money(cur.precio);
   const det = String(cur.detalle || '').split(/[,.;\n]+/).map((x) => x.trim()).filter(Boolean).map((x) => '💎 ' + x.charAt(0).toUpperCase() + x.slice(1));
-  if (cur.talle) det.push('📏 Talle ' + cur.talle);
+  const ts = tallesDe(cur);
+  if (ts.length === 1) det.push('📏 Talle ' + ts[0]);
+  tal = ts.length === 1 ? ts[0] : '';
+  $('#talBox').hidden = ts.length < 2; $('#pTal').classList.remove('falta');
+  $('#pTal').innerHTML = ts.length > 1 ? ts.map((t) => '<button type="button" data-t="' + esc(t) + '" aria-pressed="false">' + esc(t) + '</button>').join('') : '';
   if (cur.color) det.push('🎨 ' + cur.color);
   $('#pDet').innerHTML = det.map((x) => '<li>' + esc(x) + '</li>').join('');
   qn = 1; qty();
   open('#ovP');
 }
-function enBolsa(id) { const b = BAG.find((x) => x.id === id); return b ? b.n : 0; }
+function enBolsa(id, t) { const b = BAG.find((x) => x.id === id && (x.t || '') === (t || '')); return b ? b.n : 0; }
+$('#pTal').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; tal = b.dataset.t; $('#pTal').classList.remove('falta'); $('#pTal').querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x === b)); qty(); });
 function qty() {
-  const max = Math.max(0, MAX - enBolsa(cur.id));
+  const max = Math.max(0, MAX - enBolsa(cur.id, tal));
   qn = Math.max(1, Math.min(qn, max || 1));
   $('#qN').textContent = qn;
   $('#pStock').textContent = max ? 'Lo encargamos para vos: por WhatsApp te confirmamos talle, color y cuándo llega.' : 'Ya tenés ' + MAX + ' de esta prenda en tu bolsa.';
@@ -246,13 +258,14 @@ function qty() {
 $('#qMenos').addEventListener('click', () => { qn--; qty(); });
 $('#qMas').addEventListener('click', () => { qn++; qty(); });
 $('#pAdd').addEventListener('click', () => {
-  const b = BAG.find((x) => x.id === cur.id);
-  if (b) b.n += qn; else BAG.push({ id: cur.id, n: qn });
+  if (tallesDe(cur).length > 1 && !tal) { $('#pTal').classList.add('falta'); toast('Elegí tu talle'); return; }
+  const b = BAG.find((x) => x.id === cur.id && (x.t || '') === tal);
+  if (b) b.n += qn; else BAG.push({ id: cur.id, t: tal, n: qn });
   saveBag(); pintarBolsa(); close(); toast('Agregado a tu bolsa');
 });
 
 /* ---------- bolsa ---------- */
-function items() { return BAG.map((b) => ({ ...PR.find((p) => p.id === b.id), n: b.n })).filter((x) => x.id); }
+function items() { return BAG.map((b, i) => ({ ...PR.find((p) => p.id === b.id), n: b.n, t: b.t || '', k: i })).filter((x) => x.id); }
 function pintarBolsa() {
   const it = items(), n = it.reduce((a, x) => a + x.n, 0), t = it.reduce((a, x) => a + x.n * x.precio, 0);
   $('#bagBtn').hidden = !n; $('#bagN').textContent = n; $('#bagT').textContent = money(t);
@@ -260,15 +273,15 @@ function pintarBolsa() {
   $('#lines').innerHTML = it.map((x) => {
     const f = (x.fotos || [])[0];
     return '<div class="line">' + (f ? '<img alt="" src="' + esc(foto(f, 200)) + '">' : '<span class="noimg"></span>') +
-      '<div class="g"><b>' + esc(x.nombre) + '</b><small>' + esc([x.talle && 'Talle ' + x.talle, x.color].filter(Boolean).join(' · ')) + '</small><small>' + money(x.precio) + ' c/u</small></div>' +
-      '<div class="qty"><button data-m="' + esc(x.id) + '" aria-label="Menos">−</button><span>' + x.n + '</span><button data-s="' + esc(x.id) + '" aria-label="Más">+</button></div></div>';
+      '<div class="g"><b>' + esc(x.nombre) + '</b><small>' + esc([x.t && 'Talle ' + x.t, x.color].filter(Boolean).join(' · ')) + '</small><small>' + money(x.precio) + ' c/u</small></div>' +
+      '<div class="qty"><button data-m="' + x.k + '" aria-label="Menos">−</button><span>' + x.n + '</span><button data-s="' + x.k + '" aria-label="Más">+</button></div></div>';
   }).join('') || '<p class="hint">Tu bolsa está vacía.</p>';
   $('#send').disabled = !n;
 }
 $('#bagBtn').addEventListener('click', () => { $('#bagView').hidden = false; $('#okView').hidden = true; $('#err').hidden = true; open('#ovB'); });
 $('#lines').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
-  const id = b.dataset.m || b.dataset.s, it = BAG.find((x) => x.id === id), p = PR.find((x) => x.id === id); if (!it || !p) return;
+  const it = BAG[+(b.dataset.m || b.dataset.s)]; if (!it) return;
   if (b.dataset.s) { if (it.n < MAX) it.n++; else toast('Máximo ' + MAX + ' por prenda'); } else it.n--;
   BAG = BAG.filter((x) => x.n > 0); saveBag(); pintarBolsa();
   if (!BAG.length) close();
@@ -278,7 +291,7 @@ try { const c = JSON.parse(localStorage.getItem('cliente') || '{}'); $('#cNom').
 
 function mensaje(num, it, nombre) {
   const r = ['Hola! Soy ' + nombre + (num ? ' e hice el pedido #' + num + ' en la web:' : '. Quiero hacer este pedido:'), ''];
-  it.forEach((x) => r.push('• ' + x.n + ' × ' + x.nombre + (x.talle ? ' (talle ' + x.talle + ')' : '') + (x.color ? ' - ' + x.color : '') + ' ' + money(x.n * x.precio)));
+  it.forEach((x) => r.push('• ' + x.n + ' × ' + x.nombre + (x.t ? ' (talle ' + x.t + ')' : '') + (x.color ? ' - ' + x.color : '') + ' ' + money(x.n * x.precio)));
   r.push('', 'Total: ' + money(it.reduce((a, x) => a + x.n * x.precio, 0)), 'Entrega: ' + entrega);
   const nota = $('#cNota').value.trim(); if (nota) r.push('Nota: ' + nota);
   return r.join('\n');
@@ -296,7 +309,7 @@ $('#fPed').addEventListener('submit', async (e) => {
     if (DEMO) num = 1;
     else {
       const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 12000);
-      const r = await fetch(API, { method: 'POST', body: JSON.stringify({ cliente: nombre, telefono: $('#cTel').value.trim(), entrega, nota: $('#cNota').value.trim(), items: it.map((x) => ({ id: x.id, cantidad: x.n })) }), signal: ctl.signal });
+      const r = await fetch(API, { method: 'POST', body: JSON.stringify({ cliente: nombre, telefono: $('#cTel').value.trim(), entrega, nota: $('#cNota').value.trim(), items: it.map((x) => ({ id: x.id, talle: x.t, cantidad: x.n })) }), signal: ctl.signal });
       clearTimeout(tm);
       const d = await r.json();
       if (!d.ok) { err.textContent = d.error || 'No se pudo enviar el pedido.'; err.hidden = false; btn.disabled = false; btn.textContent = 'Enviar pedido por WhatsApp'; cargar(); return; }
@@ -318,9 +331,9 @@ function demo() {
   const img = (a, b, t) => 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 500"><rect width="400" height="500" fill="' + a + '"/><circle cx="200" cy="230" r="120" fill="' + b + '"/><text x="200" y="440" font-family="Georgia" font-size="34" text-anchor="middle" fill="#1b1714">' + t + '</text></svg>');
   return { ok: true, whatsapp: WA_DEFAULT, productos: [
     { id: 'd1', nombre: 'Remera Oversize Flor', categoria: 'Remeras', talle: 'Único', color: 'Blanco', detalle: 'Algodón peinado, estampa al frente', precio: 14500, stock: 6, fotos: [img('#e9dccb', '#c98b6b', 'Remera')] },
-    { id: 'd2', nombre: 'Jean Mom Celeste', categoria: 'Jeans', talle: '38', color: 'Celeste', detalle: 'Tiro alto, rígido', precio: 32000, stock: 2, fotos: [img('#dfe6ea', '#7d9db5', 'Jean')] },
+    { id: 'd2', nombre: 'Jean Mom Celeste', categoria: 'Jeans', talle: '36, 38, 40, 42', color: 'Celeste', detalle: 'Tiro alto, rígido', precio: 32000, stock: 2, fotos: [img('#dfe6ea', '#7d9db5', 'Jean')] },
     { id: 'd3', nombre: 'Top Lino Ámbar', categoria: 'Tops', talle: 'S/M', color: 'Mostaza', detalle: 'Lino, breteles regulables', precio: 18900, stock: 1, fotos: [img('#f1e3c4', '#d1a03f', 'Top')] },
-    { id: 'd4', nombre: 'Vestido Midi Lunares', categoria: 'Vestidos', talle: 'M', color: 'Negro', detalle: 'Fibrana, con lazo', precio: 36500, stock: 4, fotos: [img('#e7e2dc', '#2b2623', 'Vestido')] },
+    { id: 'd4', nombre: 'Vestido Midi Lunares', categoria: 'Vestidos', talle: 'S, M, L', color: 'Negro', detalle: 'Fibrana, con lazo', precio: 36500, stock: 4, fotos: [img('#e7e2dc', '#2b2623', 'Vestido')] },
     { id: 'd5', nombre: 'Buzo Frisa Arena', categoria: 'Buzos', talle: 'L', color: 'Arena', detalle: 'Frisa invisible, capucha', precio: 29900, stock: 5, fotos: [img('#ece2d4', '#b8a48a', 'Buzo')] },
     { id: 'd6', nombre: 'Musculosa Rib', categoria: 'Tops', talle: 'Único', color: 'Varios colores', detalle: 'Morley, súper elastizada', precio: 9900, stock: 9, fotos: [img('#f2e6e1', '#d98c8c', 'Musculosa')] }
   ] };
