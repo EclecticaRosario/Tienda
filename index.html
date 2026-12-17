@@ -160,6 +160,7 @@ footer a{color:var(--ink);font-weight:600}
    Pegá entre las comillas el link de la app de ventas (el que termina en /exec). */
 const API = 'https://script.google.com/macros/s/AKfycbx-cS-FDfgcMAUueL3yePt4rJBHSGoXbuEX8QsUyAagKwHJKX9Q_XwoWrJUX4ak5s9T/exec';
 const WA_DEFAULT = '5493413247305';
+const MAX = 20; // máximo por prenda en un pedido
 /* ====================================== */
 
 const $ = (s) => document.querySelector(s);
@@ -193,7 +194,7 @@ async function cargar() {
     return;
   }
   // limpiar de la bolsa lo que ya no está
-  BAG = BAG.filter((b) => PR.some((p) => p.id === b.id)).map((b) => { const p = PR.find((x) => x.id === b.id); return { id: b.id, n: Math.min(b.n, p.stock) }; });
+  BAG = BAG.filter((b) => PR.some((p) => p.id === b.id)).map((b) => { const p = PR.find((x) => x.id === b.id); return { id: b.id, n: Math.min(b.n, MAX) }; });
   saveBag();
   pintarCats(); pintar(); pintarBolsa();
   const id = new URLSearchParams(location.search).get('p');
@@ -211,7 +212,6 @@ function pintar() {
     const f = (p.fotos || [])[0];
     return '<button class="card" data-p="' + esc(p.id) + '"><div class="ph">' +
       (f ? '<img loading="lazy" alt="" src="' + esc(foto(f, 600)) + '">' : '') +
-      (p.stock <= 2 ? '<span class="badge">' + (p.stock === 1 ? 'Última unidad' : 'Últimas unidades') + '</span>' : '') +
       '</div><h3>' + esc(p.nombre) + '</h3>' + (meta ? '<div class="meta">' + esc(meta) + '</div>' : '') +
       '<div class="pr">' + money(p.precio) + '</div></button>';
   }).join('') : '<div class="empty">' + (PR.length ? 'No encontramos prendas con esa búsqueda.' : 'Estamos cargando prendas nuevas. ¡Volvé pronto!') + '</div>';
@@ -237,10 +237,10 @@ function abrir(id) {
 }
 function enBolsa(id) { const b = BAG.find((x) => x.id === id); return b ? b.n : 0; }
 function qty() {
-  const max = Math.max(0, cur.stock - enBolsa(cur.id));
+  const max = Math.max(0, MAX - enBolsa(cur.id));
   qn = Math.max(1, Math.min(qn, max || 1));
   $('#qN').textContent = qn;
-  $('#pStock').textContent = max ? (cur.stock <= 3 ? 'Quedan ' + cur.stock + '.' : '') : 'Ya tenés en tu bolsa todas las que quedan.';
+  $('#pStock').textContent = max ? 'Lo encargamos para vos: por WhatsApp te confirmamos talle, color y cuándo llega.' : 'Ya tenés ' + MAX + ' de esta prenda en tu bolsa.';
   $('#pAdd').disabled = !max;
 }
 $('#qMenos').addEventListener('click', () => { qn--; qty(); });
@@ -269,7 +269,7 @@ $('#bagBtn').addEventListener('click', () => { $('#bagView').hidden = false; $('
 $('#lines').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
   const id = b.dataset.m || b.dataset.s, it = BAG.find((x) => x.id === id), p = PR.find((x) => x.id === id); if (!it || !p) return;
-  if (b.dataset.s) { if (it.n < p.stock) it.n++; else toast('No hay más de esa prenda'); } else it.n--;
+  if (b.dataset.s) { if (it.n < MAX) it.n++; else toast('Máximo ' + MAX + ' por prenda'); } else it.n--;
   BAG = BAG.filter((x) => x.n > 0); saveBag(); pintarBolsa();
   if (!BAG.length) close();
 });
