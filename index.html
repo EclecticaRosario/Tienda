@@ -28,6 +28,8 @@ header p{margin:6px auto 0;max-width:30em;color:var(--mut)}
 .search input{width:100%;min-height:46px;border:1.5px solid var(--line);border-radius:99px;background:var(--paper);padding:0 18px;font-size:16px}
 .chips{display:flex;gap:8px;overflow-x:auto;padding:8px 0 2px;scrollbar-width:none}
 .chips button{flex:none;min-height:38px;padding:0 16px;border-radius:99px;border:1.5px solid var(--line);background:var(--paper);font-size:15px;white-space:nowrap}
+.chips.sub button{min-height:34px;font-size:14px;padding:0 13px}
+.chips:empty{display:none}
 .chips button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 12px;margin-top:14px}
 @media(min-width:700px){.grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:22px 18px}}
@@ -101,6 +103,7 @@ footer a{color:var(--ink);font-weight:600}
   <div class="search">
     <input id="q" type="search" placeholder="Buscar remera, jean, talle M…" aria-label="Buscar">
     <div class="chips" id="cats"></div>
+    <div class="chips sub" id="tipos"></div>
   </div>
   <div class="grid" id="grid">
     <div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div>
@@ -174,7 +177,7 @@ const money = (n) => '$' + Math.round(Number(n) || 0).toLocaleString('es-AR');
 const foto = (id, w) => /^(https?:|data:)/.test(id) ? id : 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(id) + '&sz=w' + w;
 const DEMO = !/^https:\/\/script\.google(usercontent)?\.com\//.test(API);
 
-let PR = [], WA = WA_DEFAULT, cat = '', cur = null, qn = 1, entrega = 'Envío', tal = '';
+let PR = [], WA = WA_DEFAULT, cat = '', tipo = '', cur = null, qn = 1, entrega = 'Envío', tal = '';
 const tallesDe = (p) => Array.isArray(p.talles) ? p.talles : String(p.talle || '').split(/\s*[,;]\s*/).map((x) => x.trim()).filter(Boolean);
 const txtTalles = (p) => { const t = tallesDe(p); return t.length ? (t.length > 1 ? 'Talles ' + (p.talle || t.join(', ')) : 'Talle ' + t[0]) : ''; };
 let BAG = [];
@@ -208,12 +211,16 @@ async function cargar() {
   if (id && PR.some((p) => p.id === id)) abrir(id);
 }
 function pintarCats() {
-  const cs = [...new Set(PR.map((p) => p.categoria).filter(Boolean))].sort();
+  const ORD = ['Mujer', 'Hombre', 'Niños'], o = (c) => { const i = ORD.indexOf(c); return i < 0 ? 9 : i; };
+  const cs = [...new Set(PR.map((p) => p.categoria).filter(Boolean))].sort((a, b) => o(a) - o(b) || a.localeCompare(b));
   $('#cats').innerHTML = cs.length > 1 ? ['', ...cs].map((c) => '<button data-c="' + esc(c) + '" aria-pressed="' + (c === cat) + '">' + (c ? esc(c) : 'Todo') + '</button>').join('') : '';
+  const ts = [...new Set(PR.filter((p) => !cat || p.categoria === cat).map((p) => p.tipo).filter(Boolean))].sort();
+  if (tipo && !ts.includes(tipo)) tipo = '';
+  $('#tipos').innerHTML = ts.length > 1 ? ['', ...ts].map((t) => '<button data-t="' + esc(t) + '" aria-pressed="' + (t === tipo) + '">' + (t ? esc(t) : 'Todos') + '</button>').join('') : '';
 }
 function pintar() {
   const q = $('#q').value.trim().toLowerCase();
-  const l = PR.filter((p) => (!cat || p.categoria === cat) && (!q || [p.nombre, p.categoria, p.talle, p.color, p.detalle].join(' ').toLowerCase().includes(q)));
+  const l = PR.filter((p) => (!cat || p.categoria === cat) && (!tipo || p.tipo === tipo) && (!q || [p.nombre, p.categoria, p.tipo, p.talle, p.color, p.detalle].join(' ').toLowerCase().includes(q)));
   $('#grid').innerHTML = l.length ? l.map((p) => {
     const meta = [txtTalles(p), p.color].filter(Boolean).join(' · ');
     const f = (p.fotos || [])[0];
@@ -224,7 +231,8 @@ function pintar() {
   }).join('') : '<div class="empty">' + (PR.length ? 'No encontramos prendas con esa búsqueda.' : 'Estamos cargando prendas nuevas. ¡Volvé pronto!') + '</div>';
 }
 $('#q').addEventListener('input', pintar);
-$('#cats').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; cat = b.dataset.c; pintarCats(); pintar(); });
+$('#cats').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; cat = b.dataset.c; tipo = ''; pintarCats(); pintar(); });
+$('#tipos').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; tipo = b.dataset.t; pintarCats(); pintar(); });
 $('#grid').addEventListener('click', (e) => { const b = e.target.closest('[data-p]'); if (b) abrir(b.dataset.p); });
 
 /* ---------- detalle ---------- */
@@ -330,12 +338,12 @@ $('#waFoot').href = 'https://wa.me/' + WA_DEFAULT + '?text=' + encodeURIComponen
 function demo() {
   const img = (a, b, t) => 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 500"><rect width="400" height="500" fill="' + a + '"/><circle cx="200" cy="230" r="120" fill="' + b + '"/><text x="200" y="440" font-family="Georgia" font-size="34" text-anchor="middle" fill="#1b1714">' + t + '</text></svg>');
   return { ok: true, whatsapp: WA_DEFAULT, productos: [
-    { id: 'd1', nombre: 'Remera Oversize Flor', categoria: 'Remeras', talle: 'Único', color: 'Blanco', detalle: 'Algodón peinado, estampa al frente', precio: 14500, stock: 6, fotos: [img('#e9dccb', '#c98b6b', 'Remera')] },
-    { id: 'd2', nombre: 'Jean Mom Celeste', categoria: 'Jeans', talle: '36, 38, 40, 42', color: 'Celeste', detalle: 'Tiro alto, rígido', precio: 32000, stock: 2, fotos: [img('#dfe6ea', '#7d9db5', 'Jean')] },
-    { id: 'd3', nombre: 'Top Lino Ámbar', categoria: 'Tops', talle: 'S/M', color: 'Mostaza', detalle: 'Lino, breteles regulables', precio: 18900, stock: 1, fotos: [img('#f1e3c4', '#d1a03f', 'Top')] },
-    { id: 'd4', nombre: 'Vestido Midi Lunares', categoria: 'Vestidos', talle: 'S, M, L', color: 'Negro', detalle: 'Fibrana, con lazo', precio: 36500, stock: 4, fotos: [img('#e7e2dc', '#2b2623', 'Vestido')] },
-    { id: 'd5', nombre: 'Buzo Frisa Arena', categoria: 'Buzos', talle: 'L', color: 'Arena', detalle: 'Frisa invisible, capucha', precio: 29900, stock: 5, fotos: [img('#ece2d4', '#b8a48a', 'Buzo')] },
-    { id: 'd6', nombre: 'Musculosa Rib', categoria: 'Tops', talle: 'Único', color: 'Varios colores', detalle: 'Morley, súper elastizada', precio: 9900, stock: 9, fotos: [img('#f2e6e1', '#d98c8c', 'Musculosa')] }
+    { id: 'd1', nombre: 'Remera Oversize Flor', categoria: 'Mujer', tipo: 'Remera', talle: 'Único', color: 'Blanco', detalle: 'Algodón peinado, estampa al frente', precio: 14500, stock: 6, fotos: [img('#e9dccb', '#c98b6b', 'Remera')] },
+    { id: 'd2', nombre: 'Jean Mom Celeste', categoria: 'Mujer', tipo: 'Jean', talle: '36, 38, 40, 42', color: 'Celeste', detalle: 'Tiro alto, rígido', precio: 32000, stock: 2, fotos: [img('#dfe6ea', '#7d9db5', 'Jean')] },
+    { id: 'd3', nombre: 'Top Lino Ámbar', categoria: 'Mujer', tipo: 'Top', talle: 'S/M', color: 'Mostaza', detalle: 'Lino, breteles regulables', precio: 18900, stock: 1, fotos: [img('#f1e3c4', '#d1a03f', 'Top')] },
+    { id: 'd4', nombre: 'Vestido Midi Lunares', categoria: 'Mujer', tipo: 'Vestido', talle: 'S, M, L', color: 'Negro', detalle: 'Fibrana, con lazo', precio: 36500, stock: 4, fotos: [img('#e7e2dc', '#2b2623', 'Vestido')] },
+    { id: 'd5', nombre: 'Buzo Frisa Arena', categoria: 'Hombre', tipo: 'Buzo', talle: 'L', color: 'Arena', detalle: 'Frisa invisible, capucha', precio: 29900, stock: 5, fotos: [img('#ece2d4', '#b8a48a', 'Buzo')] },
+    { id: 'd6', nombre: 'Musculosa Rib', categoria: 'Hombre', tipo: 'Musculosa', talle: 'Único', color: 'Varios colores', detalle: 'Morley, súper elastizada', precio: 9900, stock: 9, fotos: [img('#f2e6e1', '#d98c8c', 'Musculosa')] }
   ] };
 }
 
