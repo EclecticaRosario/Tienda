@@ -176,7 +176,7 @@ const DEMO = !/^https:\/\/script\.google(usercontent)?\.com\//.test(API);
 
 let PR = [], WA = WA_DEFAULT, cat = '', cur = null, qn = 1, entrega = 'Envío', tal = '';
 const tallesDe = (p) => Array.isArray(p.talles) ? p.talles : String(p.talle || '').split(/\s*[,;]\s*/).map((x) => x.trim()).filter(Boolean);
-const txtTalles = (p) => { const t = tallesDe(p); return t.length ? (t.length > 1 ? 'Talles ' : 'Talle ') + t.join(', ') : ''; };
+const txtTalles = (p) => { const t = tallesDe(p); return t.length ? (t.length > 1 ? 'Talles ' + (p.talle || t.join(', ')) : 'Talle ' + t[0]) : ''; };
 let BAG = [];
 try { BAG = JSON.parse(localStorage.getItem('bolsa') || '[]'); } catch (e) {}
 const saveBag = () => { try { localStorage.setItem('bolsa', JSON.stringify(BAG)); } catch (e) {} };
